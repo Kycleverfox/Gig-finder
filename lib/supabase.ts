@@ -34,7 +34,9 @@ export const configProblem: string | null = !url
     ? "NEXT_PUBLIC_SUPABASE_URL doesn't look like a web address. It should start with https:// and end with .supabase.co"
     : !anonKey
       ? "The Supabase key is missing. Add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY)."
-      : null;
+      : /[^\x21-\x7E]/.test(anonKey) || anonKey.length < 30
+        ? "The Supabase key doesn't look right: it's too short or contains spaces or special characters such as \u2026. Copy the full key again from Supabase (Connect button) and paste it in."
+        : null;
 
 export const isConfigured = configProblem === null;
 
