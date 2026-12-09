@@ -6,6 +6,16 @@ import { composeLinks, fillTemplate, suggestedTemplate, type Template, type Venu
 type Method = "app" | "gmail" | "outlook" | "copy";
 const METHOD_KEY = "gigfinder.sendMethod";
 
+// Phones and tablets open their email app reliably, so they skip the
+// "how do you want to send it?" step. Computers often have no email app set up.
+function isPhoneOrTablet() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua)) return true;
+  // iPads can report themselves as a Mac; spot them by their touch screen.
+  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+}
+
 // Step 1: which template. Step 2: how to send it (email app, Gmail, Outlook or copy).
 export default function PickTemplate({
   venue,
@@ -20,13 +30,15 @@ export default function PickTemplate({
   onEditTemplates: () => void;
   onClose: () => void;
 }) {
-  const [chosen, setChosen] = useState<Template | null>(templates.length === 1 ? templates[0] : null);
+  const [chosen, setChosen] = useState<Template | null>(null);
   const [preferred, setPreferred] = useState<Method | null>(null);
   const [copied, setCopied] = useState(false);
+  const [mobile, setMobile] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
+    setMobile(isPhoneOrTablet());
     try {
       setPreferred((localStorage.getItem(METHOD_KEY) as Method) || null);
     } catch {}
@@ -81,22 +93,32 @@ export default function PickTemplate({
 
         {!chosen || !links ? (
           <>
-            <p className="find-place">Which email do you want to send?</p>
+            <p className="find-place">
+              Which email do you want to send?{mobile && " It opens in your email app, ready to check."}
+            </p>
             <div className="pick-list">
-              {templates.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  className={`pick-item ${suggested?.id === t.id ? "suggested" : ""}`}
-                  onClick={() => setChosen(t)}
-                >
-                  <span className="pick-name">
-                    {t.name}
-                    {suggested?.id === t.id && <span className="pick-badge">Suggested</span>}
-                  </span>
-                  <span className="pick-subject">{fillTemplate(t.subject, venue)}</span>
-                </button>
-              ))}
+              {templates.map((t) => {
+                const cls = `pick-item ${suggested?.id === t.id ? "suggested" : ""}`;
+                const inner = (
+                  <>
+                    <span className="pick-name">
+                      {t.name}
+                      {suggested?.id === t.id && <span className="pick-badge">Suggested</span>}
+                    </span>
+                    <span className="pick-subject">{fillTemplate(t.subject, venue)}</span>
+                  </>
+                );
+                // Phone: open the email app straight away.
+                return mobile ? (
+                  <a key={t.id} className={cls} href={composeLinks(venue, t).mailto} onClick={() => sent("app")}>
+                    {inner}
+                  </a>
+                ) : (
+                  <button key={t.id} type="button" className={cls} onClick={() => setChosen(t)}>
+                    {inner}
+                  </button>
+                );
+              })}
             </div>
           </>
         ) : (
