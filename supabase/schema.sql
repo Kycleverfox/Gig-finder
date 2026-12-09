@@ -83,3 +83,36 @@ create policy "Own settings: update" on public.settings
   for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 grant select, insert, update on public.settings to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Email templates: as many as you like (e.g. club night, festivals, support slot).
+create table if not exists public.email_templates (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid()
+             references auth.users (id) on delete cascade,
+  name       text not null,
+  subject    text not null default '',
+  body       text not null default '',
+  position   integer not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists email_templates_user_id_idx on public.email_templates (user_id);
+
+alter table public.email_templates enable row level security;
+
+drop policy if exists "Own templates: read"   on public.email_templates;
+drop policy if exists "Own templates: insert" on public.email_templates;
+drop policy if exists "Own templates: update" on public.email_templates;
+drop policy if exists "Own templates: delete" on public.email_templates;
+
+create policy "Own templates: read" on public.email_templates
+  for select to authenticated using (user_id = auth.uid());
+create policy "Own templates: insert" on public.email_templates
+  for insert to authenticated with check (user_id = auth.uid());
+create policy "Own templates: update" on public.email_templates
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "Own templates: delete" on public.email_templates
+  for delete to authenticated using (user_id = auth.uid());
+
+grant select, insert, update, delete on public.email_templates to authenticated;

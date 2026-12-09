@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import Login from "./Login";
 import FindSheet from "./FindSheet";
@@ -11,12 +11,14 @@ import {
   STATUSES,
   TYPES,
   mailtoFor,
-  type EmailTemplate,
+  STARTER_TEMPLATES,
+  type Template,
   type Status,
   type Venue,
   type VenueType,
 } from "@/lib/supabase";
 import TemplateSheet from "./TemplateSheet";
+import PickTemplate from "./PickTemplate";
 
 type Draft = {
   name: string;
@@ -89,7 +91,10 @@ export default function Home() {
   const [filter, setFilter] = useState<Status | "All">("All");
   const [editing, setEditing] = useState<Venue | "new" | null>(null);
   const [finding, setFinding] = useState(false);
-  const [template, setTemplate] = useState<EmailTemplate | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [followUpDays, setFollowUpDays] = useState(7);
+  // Venue whose "which email?" picker is open.
+  const [picking, setPicking] = useState<Venue | null>(null);
   const [editingTemplate, setEditingTemplate] = useState(false);
   // Venue waiting to be emailed once a template exists.
   const [pendingEmail, setPendingEmail] = useState<Venue | null>(null);
@@ -124,27 +129,70 @@ export default function Home() {
         else setVenues((data as Venue[]) ?? []);
         setLoading(false);
       });
-    supabase
-      .from("settings")
-      .select("email_subject, email_body, follow_up_days")
-      .maybeSingle()
-      .then(({ data }) => setTemplate((data as EmailTemplate) ?? null));
+    loadTemplates(userId);
   }, [userId]);
 
-  function onEmailClick(venue: Venue, e: React.MouseEvent) {
-    if (!template) {
-      // No template yet: write one first, then the email opens.
-      e.preventDefault();
+  const loadingTemplates = useRef(false);
+
+  async function loadTemplates(uid: string) {
+    if (!supabase || loadingTemplates.current) return;
+    loadingTemplates.current = true;
+    try {
+      await loadTemplatesInner(uid);
+    } finally {
+      loadingTemplates.current = false;
+    }
+  }
+
+  async function loadTemplatesInner(uid: string) {
+    if (!supabase) return;
+    const [settingsRes, templatesRes] = await Promise.all([
+      supabase.from("settings").select("email_subject, email_body, follow_up_days").maybeSingle(),
+      supabase.from("email_templates").select("id, name, subject, body, position").order("position"),
+    ]);
+    const settings = settingsRes.data as
+      | { email_subject: string; email_body: string; follow_up_days: number }
+      | null;
+    if (settings?.follow_up_days) setFollowUpDays(settings.follow_up_days);
+    if (templatesRes.error) return; // Table not set up yet; the editor explains.
+
+    let list = (templatesRes.data as Template[]) ?? [];
+    if (list.length === 0) {
+      // First time: create the three starter templates. If an older single
+      // template was saved, each one starts as a copy of it.
+      const old = settings?.email_body?.trim() ? settings : null;
+      const rows = STARTER_TEMPLATES.map((t, i) => ({
+        user_id: uid,
+        name: t.name,
+        subject: old ? old.email_subject : t.subject,
+        body: old ? old.email_body : t.body,
+        position: i,
+      }));
+      const { data } = await supabase
+        .from("email_templates")
+        .insert(rows)
+        .select("id, name, subject, body, position");
+      list = ((data as Template[]) ?? []).sort((a, b) => a.position - b.position);
+    }
+    setTemplates(list);
+  }
+
+  function onEmailClick(venue: Venue) {
+    if (templates.length === 0) {
+      // No templates yet: write one first, then choose.
       setPendingEmail(venue);
       setEditingTemplate(true);
-      return;
+    } else if (templates.length === 1) {
+      window.location.href = mailtoFor(venue, templates[0]);
+      setEmailed(venue);
+    } else {
+      setPicking(venue);
     }
-    setEmailed(venue);
   }
 
   async function markContacted(venue: Venue) {
     if (!supabase) return;
-    const days = template?.follow_up_days ?? 7;
+    const days = followUpDays;
     const update = {
       status: venue.status === "To contact" ? ("Contacted" as Status) : venue.status,
       follow_up_date: addDays(days),
@@ -313,7 +361,6 @@ export default function Home() {
                   key={v.id}
                   venue={v}
                   today={today}
-                  emailHref={template && v.email ? mailtoFor(v, template) : undefined}
                   onEmail={onEmailClick}
                   onStatus={changeStatus}
                   onEdit={setEditing}
@@ -328,7 +375,6 @@ export default function Home() {
                   key={v.id}
                   venue={v}
                   today={today}
-                  emailHref={template && v.email ? mailtoFor(v, template) : undefined}
                   onEmail={onEmailClick}
                   onStatus={changeStatus}
                   onEdit={setEditing}
@@ -343,7 +389,7 @@ export default function Home() {
 
       <footer className="footer">
         <button className="btn ghost" onClick={() => setEditingTemplate(true)}>
-          Email template
+          Email templates
         </button>
         <button className="btn ghost" onClick={() => supabase?.auth.signOut()}>
           Log out
@@ -353,20 +399,36 @@ export default function Home() {
       {editingTemplate && userId && (
         <TemplateSheet
           userId={userId}
-          template={template}
+          templates={templates}
+          followUpDays={followUpDays}
           onClose={() => {
             setEditingTemplate(false);
             setPendingEmail(null);
           }}
-          onSaved={(t) => {
-            setTemplate(t);
+          onSaved={(list, days) => {
+            setTemplates(list);
+            setFollowUpDays(days);
             setEditingTemplate(false);
-            if (pendingEmail && pendingEmail.email) {
-              window.location.href = mailtoFor(pendingEmail, t);
-              setEmailed(pendingEmail);
-            }
+            if (pendingEmail && list.length > 0) setPicking(pendingEmail);
             setPendingEmail(null);
           }}
+        />
+      )}
+
+      {picking && (
+        <PickTemplate
+          venue={picking}
+          templates={templates}
+          onPicked={() => {
+            setEmailed(picking);
+            setPicking(null);
+          }}
+          onEditTemplates={() => {
+            setPendingEmail(picking);
+            setPicking(null);
+            setEditingTemplate(true);
+          }}
+          onClose={() => setPicking(null)}
         />
       )}
 
@@ -380,7 +442,7 @@ export default function Home() {
               Not yet
             </button>
             <button className="btn primary" onClick={() => markContacted(emailed)}>
-              {emailed.status === "To contact" ? "Mark contacted" : "Set follow-up"} · {template?.follow_up_days ?? 7}{" "}
+              {emailed.status === "To contact" ? "Mark contacted" : "Set follow-up"} · {followUpDays}{" "}
               days
             </button>
           </div>
@@ -413,19 +475,17 @@ export default function Home() {
 function Card({
   venue,
   today,
-  emailHref,
   onEmail,
   onStatus,
   onEdit,
 }: {
   venue: Venue;
   today: string;
-  emailHref?: string;
-  onEmail: (v: Venue, e: React.MouseEvent) => void;
+  onEmail: (v: Venue) => void;
   onStatus: (v: Venue, s: Status) => void;
   onEdit: (v: Venue) => void;
 }) {
-  const mailHref = emailHref ?? `mailto:${venue.email}`;
+
   const overdue = venue.follow_up_date && venue.follow_up_date < today;
   const dueToday = venue.follow_up_date === today;
   const url = toUrl(venue.link);
@@ -445,9 +505,9 @@ function Card({
             </a>
           )}
           {venue.email && (
-            <a className="link" href={mailHref} onClick={(e) => onEmail(venue, e)}>
+            <button type="button" className="link link-as-btn" onClick={() => onEmail(venue)}>
               ✉ {venue.email}
-            </a>
+            </button>
           )}
         </div>
         <div className="card-buttons">
@@ -455,9 +515,9 @@ function Card({
             Edit
           </button>
           {venue.email && (
-            <a className="btn small email-btn" href={mailHref} onClick={(e) => onEmail(venue, e)}>
+            <button type="button" className="btn small email-btn" onClick={() => onEmail(venue)}>
               Email
-            </a>
+            </button>
           )}
         </div>
       </div>

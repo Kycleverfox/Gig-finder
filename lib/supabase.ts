@@ -61,28 +61,62 @@ export type Venue = {
   created_at: string;
 };
 
-export type EmailTemplate = {
-  email_subject: string;
-  email_body: string;
-  follow_up_days: number;
+export type Template = {
+  id: string;
+  name: string;
+  subject: string;
+  body: string;
+  position: number;
 };
 
-export const DEFAULT_TEMPLATE: EmailTemplate = {
-  email_subject: "DJ booking enquiry – {venue}",
-  email_body: `Hi {venue} team,
-
-I'm a DJ based in [your city] playing [your genres]. I'd love to play at {venue} and wanted to introduce myself.
+const SIGN_OFF = `
 
 You can hear my latest mix here: [link]
 Instagram: [@yourhandle]
 
-Would you be open to having me on a future night? Happy to send more info.
-
 Thanks,
 [Your name]
-[Phone number]`,
-  follow_up_days: 7,
-};
+[Phone number]`;
+
+// Starting points for brand-new accounts. Edit them in the app.
+export const STARTER_TEMPLATES: Omit<Template, "id" | "position">[] = [
+  {
+    name: "Cosmic Sleazecake",
+    subject: "Cosmic Sleazecake – club night at {venue}?",
+    body:
+      `Hi {venue} team,
+
+I run Cosmic Sleazecake, a club night playing [genres]. We'd love to bring a night to {venue} and think it would be a great fit for your crowd in {city}.
+
+[A line about the night: crowd size, past venues, vibe.]
+
+Would you be open to talking about a date?` + SIGN_OFF,
+  },
+  {
+    name: "Festivals",
+    subject: "DJ booking enquiry – {venue}",
+    body:
+      `Hi {venue} team,
+
+I'm a DJ playing [genres] and I'd love to be considered for this year's line-up.
+
+[Recent gigs / highlights.]
+
+Is there a booking or application process I should follow?` + SIGN_OFF,
+  },
+  {
+    name: "Support slot",
+    subject: "Support / warm-up DJ – {venue}",
+    body:
+      `Hi {venue} team,
+
+I'm a DJ based in [your city] playing [genres]. I'd love to play a support or warm-up slot at {venue}, whenever you have headliners in that sound.
+
+[Recent gigs / who you've supported.]
+
+Would you keep me in mind for upcoming dates?` + SIGN_OFF,
+  },
+];
 
 // Swap {venue}, {city} and {type} for the venue's details.
 export function fillTemplate(text: string, venue: Pick<Venue, "name" | "city" | "type">) {
@@ -92,8 +126,14 @@ export function fillTemplate(text: string, venue: Pick<Venue, "name" | "city" | 
     .replace(/\{type\}/gi, venue.type.toLowerCase());
 }
 
-export function mailtoFor(venue: Venue, t: EmailTemplate) {
-  const subject = encodeURIComponent(fillTemplate(t.email_subject, venue));
-  const body = encodeURIComponent(fillTemplate(t.email_body, venue));
+export function mailtoFor(venue: Venue, t: Pick<Template, "subject" | "body">) {
+  const subject = encodeURIComponent(fillTemplate(t.subject, venue));
+  const body = encodeURIComponent(fillTemplate(t.body, venue));
   return `mailto:${encodeURIComponent(venue.email)}?subject=${subject}&body=${body}`;
+}
+
+// Which template fits a venue best (used to highlight a suggestion).
+export function suggestedTemplate(templates: Template[], venue: Venue) {
+  const want = venue.type === "Festival" ? /festival/i : null;
+  return want ? templates.find((t) => want.test(t.name)) ?? null : null;
 }

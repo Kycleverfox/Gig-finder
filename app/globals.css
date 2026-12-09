@@ -307,3 +307,21 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 5px; font-size: 0
 .toast p { margin: 0; font-size: 15px; }
 .toast-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .footer { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.template-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.delete-link { color: var(--danger); margin: 0; padding: 4px 0; }
+.pick-list { display: flex; flex-direction: column; gap: 8px; }
+.pick-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+}
+.pick-item.suggested { border-color: var(--accent); }
+.pick-name { font-weight: 650; display: flex; align-items: center; gap: 8px; }
+.pick-badge { font-size: 11px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
+.pick-subject { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }

@@ -1,20 +1,32 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase, fillTemplate, DEFAULT_TEMPLATE, type EmailTemplate } from "@/lib/supabase";
+import { supabase, fillTemplate, type Template } from "@/lib/supabase";
+
+const SAMPLE = { name: "Concorde 2", city: "Brighton", type: "Club" as const };
+
+function newId() {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 
 export default function TemplateSheet({
   userId,
-  template,
+  templates,
+  followUpDays,
   onClose,
   onSaved,
 }: {
   userId: string;
-  template: EmailTemplate | null;
+  templates: Template[];
+  followUpDays: number;
   onClose: () => void;
-  onSaved: (t: EmailTemplate) => void;
+  onSaved: (templates: Template[], followUpDays: number) => void;
 }) {
-  const [draft, setDraft] = useState<EmailTemplate>(template ?? DEFAULT_TEMPLATE);
+  const [drafts, setDrafts] = useState<Template[]>(templates);
+  const [selected, setSelected] = useState(templates[0]?.id ?? "");
+  const [days, setDays] = useState(followUpDays);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
@@ -25,61 +37,141 @@ export default function TemplateSheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const current = drafts.find((t) => t.id === selected) ?? null;
+
+  function update(patch: Partial<Template>) {
+    setDrafts((ds) => ds.map((t) => (t.id === selected ? { ...t, ...patch } : t)));
+  }
+
+  function addTemplate() {
+    const t: Template = {
+      id: newId(),
+      name: "New template",
+      subject: "",
+      body: "Hi {venue} team,\n\n",
+      position: drafts.length,
+    };
+    setDrafts((ds) => [...ds, t]);
+    setSelected(t.id);
+  }
+
+  function deleteCurrent() {
+    if (!current) return;
+    if (!confirm(`Delete the "${current.name}" template?`)) return;
+    const rest = drafts.filter((t) => t.id !== current.id);
+    setDrafts(rest);
+    setSelected(rest[0]?.id ?? "");
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!supabase) return;
     setSaving(true);
     setError(null);
-    const row = {
+
+    const rows = drafts.map((t, i) => ({
+      id: t.id,
       user_id: userId,
-      email_subject: draft.email_subject.trim(),
-      email_body: draft.email_body,
-      follow_up_days: Math.min(90, Math.max(1, Math.round(draft.follow_up_days) || 7)),
-      updated_at: new Date().toISOString(),
-    };
-    const { error } = await supabase.from("settings").upsert(row, { onConflict: "user_id" });
+      name: t.name.trim() || "Untitled",
+      subject: t.subject.trim(),
+      body: t.body,
+      position: i,
+    }));
+    const removed = templates.filter((t) => !drafts.some((d) => d.id === t.id)).map((t) => t.id);
+    const cleanDays = Math.min(90, Math.max(1, Math.round(days) || 7));
+
+    const results = await Promise.all([
+      rows.length ? supabase.from("email_templates").upsert(rows) : Promise.resolve({ error: null }),
+      removed.length
+        ? supabase.from("email_templates").delete().in("id", removed)
+        : Promise.resolve({ error: null }),
+      supabase
+        .from("settings")
+        .upsert({ user_id: userId, follow_up_days: cleanDays, updated_at: new Date().toISOString() }, {
+          onConflict: "user_id",
+        }),
+    ]);
     setSaving(false);
-    if (error) {
+    const failed = results.find((r) => r.error)?.error;
+    if (failed) {
       setError(
-        error.message.includes("settings")
-          ? "Couldn't save: the settings table isn't set up in Supabase yet. Run the new SQL from supabase/schema.sql."
-          : error.message
+        /email_templates|settings/.test(failed.message)
+          ? "Couldn't save: a table isn't set up in Supabase yet. Run the new SQL from supabase/schema.sql."
+          : failed.message
       );
       return;
     }
-    onSaved(row);
+    onSaved(
+      rows.map(({ id, name, subject, body, position }) => ({ id, name, subject, body, position })),
+      cleanDays
+    );
   }
-
-  const sample = { name: "Concorde 2", city: "Brighton", type: "Club" as const };
 
   return (
     <div className="overlay" onClick={onClose}>
       <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={save}>
-        <h2 className="sheet-title">Email template</h2>
+        <h2 className="sheet-title">Email templates</h2>
         <p className="find-place">
           Use <code>{"{venue}"}</code>, <code>{"{city}"}</code> and <code>{"{type}"}</code>: they&apos;re
-          swapped for each venue&apos;s details. Tap a venue&apos;s <strong>Email</strong> button to open
-          this in your email app, ready to check and send.
+          swapped for each venue&apos;s details.
         </p>
 
-        <label>
-          Subject
-          <input
-            value={draft.email_subject}
-            onChange={(e) => setDraft({ ...draft, email_subject: e.target.value })}
-            required
-          />
-        </label>
+        <div className="find-cats" role="tablist">
+          {drafts.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={t.id === selected}
+              className={`chip ${t.id === selected ? "active" : ""}`}
+              onClick={() => setSelected(t.id)}
+            >
+              {t.name || "Untitled"}
+            </button>
+          ))}
+          <button type="button" className="chip" onClick={addTemplate}>
+            + New
+          </button>
+        </div>
 
-        <label>
-          Message
-          <textarea
-            value={draft.email_body}
-            onChange={(e) => setDraft({ ...draft, email_body: e.target.value })}
-            rows={12}
-            required
-          />
-        </label>
+        {current ? (
+          <>
+            <label>
+              Template name
+              <input value={current.name} onChange={(e) => update({ name: e.target.value })} required />
+            </label>
+            <label>
+              Subject
+              <input value={current.subject} onChange={(e) => update({ subject: e.target.value })} required />
+            </label>
+            <label>
+              Message
+              <textarea
+                value={current.body}
+                onChange={(e) => update({ body: e.target.value })}
+                rows={12}
+                required
+              />
+            </label>
+
+            <div className="template-row">
+              <button type="button" className="link-btn preview-toggle" onClick={() => setPreview((p) => !p)}>
+                {preview ? "Hide preview" : "Preview for an example venue"}
+              </button>
+              <button type="button" className="link-btn delete-link" onClick={deleteCurrent}>
+                Delete template
+              </button>
+            </div>
+            {preview && (
+              <div className="preview">
+                <p className="preview-subject">{fillTemplate(current.subject, SAMPLE)}</p>
+                <p className="preview-body">{fillTemplate(current.body, SAMPLE)}</p>
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="muted">No templates. Tap “+ New” to write one.</p>
+        )}
 
         <label>
           After emailing, follow up in (days)
@@ -88,20 +180,10 @@ export default function TemplateSheet({
             inputMode="numeric"
             min={1}
             max={90}
-            value={draft.follow_up_days}
-            onChange={(e) => setDraft({ ...draft, follow_up_days: Number(e.target.value) })}
+            value={days}
+            onChange={(e) => setDays(Number(e.target.value))}
           />
         </label>
-
-        <button type="button" className="link-btn preview-toggle" onClick={() => setPreview((p) => !p)}>
-          {preview ? "Hide preview" : "Preview for an example venue"}
-        </button>
-        {preview && (
-          <div className="preview">
-            <p className="preview-subject">{fillTemplate(draft.email_subject, sample)}</p>
-            <p className="preview-body">{fillTemplate(draft.email_body, sample)}</p>
-          </div>
-        )}
 
         {error && (
           <div className="error" role="alert">
@@ -115,7 +197,7 @@ export default function TemplateSheet({
             Cancel
           </button>
           <button type="submit" className="btn primary" disabled={saving}>
-            {saving ? "Saving…" : "Save template"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </form>
