@@ -1,0 +1,445 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  supabase,
+  isConfigured,
+  STATUSES,
+  TYPES,
+  type Status,
+  type Venue,
+  type VenueType,
+} from "@/lib/supabase";
+
+type Draft = {
+  name: string;
+  city: string;
+  type: VenueType;
+  link: string;
+  status: Status;
+  notes: string;
+  follow_up_date: string;
+};
+
+const emptyDraft: Draft = {
+  name: "",
+  city: "",
+  type: "Club",
+  link: "",
+  status: "To contact",
+  notes: "",
+  follow_up_date: "",
+};
+
+// Today's date as YYYY-MM-DD in the phone's own time zone.
+function todayString() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+// Turn "@handle", "instagram.com/x" or "site.com" into a clickable URL.
+function toUrl(link: string) {
+  const v = link.trim();
+  if (!v) return "";
+  if (v.startsWith("@")) return `https://instagram.com/${v.slice(1)}`;
+  if (/^https?:\/\//i.test(v)) return v;
+  return `https://${v}`;
+}
+
+function linkLabel(link: string) {
+  const v = link.trim();
+  if (v.startsWith("@")) return v;
+  return v.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
+}
+
+function formatDate(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export default function Home() {
+  const [venues, setVenues] = useState<Venue[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Status | "All">("All");
+  const [editing, setEditing] = useState<Venue | "new" | null>(null);
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    supabase
+      .from("venues")
+      .select("*")
+      .order("name")
+      .then(({ data, error }) => {
+        if (error) setError(error.message);
+        else setVenues((data as Venue[]) ?? []);
+        setLoading(false);
+      });
+  }, []);
+
+  const today = todayString();
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { All: venues.length };
+    for (const s of STATUSES) c[s] = venues.filter((v) => v.status === s).length;
+    return c;
+  }, [venues]);
+
+  const { due, rest } = useMemo(() => {
+    const shown = venues.filter((v) => filter === "All" || v.status === filter);
+    const due = shown
+      .filter((v) => v.follow_up_date && v.follow_up_date <= today)
+      .sort((a, b) => a.follow_up_date!.localeCompare(b.follow_up_date!));
+    const rest = shown
+      .filter((v) => !(v.follow_up_date && v.follow_up_date <= today))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { due, rest };
+  }, [venues, filter, today]);
+
+  async function changeStatus(venue: Venue, status: Status) {
+    if (!supabase || venue.status === status) return;
+    const previous = venue.status;
+    setVenues((vs) => vs.map((v) => (v.id === venue.id ? { ...v, status } : v)));
+    const { error } = await supabase.from("venues").update({ status }).eq("id", venue.id);
+    if (error) {
+      setError(error.message);
+      setVenues((vs) => vs.map((v) => (v.id === venue.id ? { ...v, status: previous } : v)));
+    }
+  }
+
+  async function save(draft: Draft) {
+    if (!supabase) return false;
+    const row = {
+      name: draft.name.trim(),
+      city: draft.city.trim(),
+      type: draft.type,
+      link: draft.link.trim(),
+      status: draft.status,
+      notes: draft.notes,
+      follow_up_date: draft.follow_up_date || null,
+    };
+    if (editing === "new") {
+      const { data, error } = await supabase.from("venues").insert(row).select().single();
+      if (error) return setError(error.message), false;
+      setVenues((vs) => [...vs, data as Venue]);
+    } else if (editing) {
+      const { data, error } = await supabase
+        .from("venues")
+        .update(row)
+        .eq("id", editing.id)
+        .select()
+        .single();
+      if (error) return setError(error.message), false;
+      setVenues((vs) => vs.map((v) => (v.id === editing.id ? (data as Venue) : v)));
+    }
+    setError(null);
+    setEditing(null);
+    return true;
+  }
+
+  async function remove(venue: Venue) {
+    if (!supabase) return;
+    if (!confirm(`Delete "${venue.name}"? This can't be undone.`)) return;
+    const { error } = await supabase.from("venues").delete().eq("id", venue.id);
+    if (error) return setError(error.message);
+    setVenues((vs) => vs.filter((v) => v.id !== venue.id));
+    setEditing(null);
+  }
+
+  if (!isConfigured) {
+    return (
+      <main className="wrap">
+        <h1 className="title">Gig Finder</h1>
+        <div className="notice">
+          <p>
+            <strong>Supabase isn&apos;t connected yet.</strong>
+          </p>
+          <p>
+            Set <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
+            in <code>.env.local</code> (or your host&apos;s environment settings), then restart the
+            app.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="wrap">
+      <header className="header">
+        <h1 className="title">Gig Finder</h1>
+        <button className="btn primary" onClick={() => setEditing("new")}>
+          + Add
+        </button>
+      </header>
+
+      <nav className="filters" aria-label="Filter by status">
+        {(["All", ...STATUSES] as const).map((s) => (
+          <button
+            key={s}
+            className={`chip ${filter === s ? "active" : ""}`}
+            onClick={() => setFilter(s)}
+            aria-pressed={filter === s}
+          >
+            {s} <span className="count">{counts[s] ?? 0}</span>
+          </button>
+        ))}
+      </nav>
+
+      {error && (
+        <div className="error" role="alert">
+          {error}
+          <button className="link-btn" onClick={() => setError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <p className="muted center">Loading…</p>
+      ) : venues.length === 0 ? (
+        <div className="empty">
+          <p>No venues yet.</p>
+          <button className="btn primary" onClick={() => setEditing("new")}>
+            Add your first venue
+          </button>
+        </div>
+      ) : (
+        <>
+          {due.length > 0 && (
+            <section>
+              <h2 className="section-title due-title">Follow up now ({due.length})</h2>
+              {due.map((v) => (
+                <Card key={v.id} venue={v} today={today} onStatus={changeStatus} onEdit={setEditing} />
+              ))}
+            </section>
+          )}
+          <section>
+            {due.length > 0 && rest.length > 0 && <h2 className="section-title">Everything else</h2>}
+            {rest.map((v) => (
+              <Card key={v.id} venue={v} today={today} onStatus={changeStatus} onEdit={setEditing} />
+            ))}
+            {due.length === 0 && rest.length === 0 && (
+              <p className="muted center">Nothing with status “{filter}”.</p>
+            )}
+          </section>
+        </>
+      )}
+
+      {editing && (
+        <EditSheet
+          venue={editing === "new" ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSave={save}
+          onDelete={remove}
+        />
+      )}
+    </main>
+  );
+}
+
+function Card({
+  venue,
+  today,
+  onStatus,
+  onEdit,
+}: {
+  venue: Venue;
+  today: string;
+  onStatus: (v: Venue, s: Status) => void;
+  onEdit: (v: Venue) => void;
+}) {
+  const overdue = venue.follow_up_date && venue.follow_up_date < today;
+  const dueToday = venue.follow_up_date === today;
+  const url = toUrl(venue.link);
+
+  return (
+    <article className={`card ${overdue || dueToday ? "card-due" : ""}`}>
+      <div className="card-top">
+        <div className="card-main">
+          <h3 className="name">{venue.name}</h3>
+          <p className="meta">
+            <span className="type">{venue.type}</span>
+            {venue.city && <span> · {venue.city}</span>}
+          </p>
+          {url && (
+            <a className="link" href={url} target="_blank" rel="noopener noreferrer">
+              {linkLabel(venue.link)} ↗
+            </a>
+          )}
+        </div>
+        <button className="btn small" onClick={() => onEdit(venue)}>
+          Edit
+        </button>
+      </div>
+
+      <div className="status-row" role="group" aria-label="Status">
+        {STATUSES.map((s) => (
+          <button
+            key={s}
+            className={`status ${venue.status === s ? `on s-${s.replace(" ", "-").toLowerCase()}` : ""}`}
+            onClick={() => onStatus(venue, s)}
+            aria-pressed={venue.status === s}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+
+      {(venue.follow_up_date || venue.notes) && (
+        <div className="extra">
+          {venue.follow_up_date && (
+            <p className={`follow ${overdue ? "overdue" : dueToday ? "today" : ""}`}>
+              Follow up: {dueToday ? "Today" : formatDate(venue.follow_up_date)}
+              {overdue && " (overdue)"}
+            </p>
+          )}
+          {venue.notes && <p className="notes">{venue.notes}</p>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function EditSheet({
+  venue,
+  onCancel,
+  onSave,
+  onDelete,
+}: {
+  venue: Venue | null;
+  onCancel: () => void;
+  onSave: (d: Draft) => Promise<boolean>;
+  onDelete: (v: Venue) => void;
+}) {
+  const [draft, setDraft] = useState<Draft>(
+    venue
+      ? {
+          name: venue.name,
+          city: venue.city,
+          type: venue.type,
+          link: venue.link,
+          status: venue.status,
+          notes: venue.notes,
+          follow_up_date: venue.follow_up_date ?? "",
+        }
+      : emptyDraft
+  );
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
+    setDraft((d) => ({ ...d, [key]: value }));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!draft.name.trim()) return;
+    setSaving(true);
+    const ok = await onSave(draft);
+    if (!ok) setSaving(false);
+  }
+
+  return (
+    <div className="overlay" onClick={onCancel}>
+      <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
+        <h2 className="sheet-title">{venue ? "Edit venue" : "Add venue"}</h2>
+
+        <label>
+          Name
+          <input
+            value={draft.name}
+            onChange={(e) => set("name", e.target.value)}
+            required
+            autoFocus={!venue}
+            placeholder="e.g. Fabric"
+          />
+        </label>
+
+        <div className="two">
+          <label>
+            City
+            <input value={draft.city} onChange={(e) => set("city", e.target.value)} placeholder="e.g. London" />
+          </label>
+          <label>
+            Type
+            <select value={draft.type} onChange={(e) => set("type", e.target.value as VenueType)}>
+              {TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Website or Instagram
+          <input
+            value={draft.link}
+            onChange={(e) => set("link", e.target.value)}
+            placeholder="https://… or @handle"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </label>
+
+        <div className="two">
+          <label>
+            Status
+            <select value={draft.status} onChange={(e) => set("status", e.target.value as Status)}>
+              {STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Follow-up date
+            <input
+              type="date"
+              value={draft.follow_up_date}
+              onChange={(e) => set("follow_up_date", e.target.value)}
+            />
+          </label>
+        </div>
+
+        <label>
+          Notes
+          <textarea
+            value={draft.notes}
+            onChange={(e) => set("notes", e.target.value)}
+            rows={4}
+            placeholder="Who to talk to, what they said, mixes sent…"
+          />
+        </label>
+
+        <div className="sheet-actions">
+          {venue && (
+            <button type="button" className="btn danger" onClick={() => onDelete(venue)}>
+              Delete
+            </button>
+          )}
+          <span className="spacer" />
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={saving || !draft.name.trim()}>
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
