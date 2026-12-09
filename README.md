@@ -10,7 +10,12 @@ Built with Next.js and Supabase.
 2. **Add your keys.** Copy `.env.example` to `.env.local` and fill in your project URL
    and anon key (Supabase: **Project Settings → API**). If you host the app (e.g. on
    Vercel), add the same two variables in the host's environment settings.
-3. **Run it.**
+3. **Create your login.** In Supabase, go to **Authentication → Users → Add user →
+   Create new user**. Enter your email and a password, and tick **Auto Confirm User**.
+4. **Stop strangers signing up.** In Supabase, go to **Authentication → Sign In / Providers**
+   and turn off **Allow new users to sign up**. The app has no sign-up page, but this
+   closes the door completely.
+5. **Run it.**
 
    ```bash
    npm install
@@ -19,7 +24,7 @@ Built with Next.js and Supabase.
 
    Then open http://localhost:3000.
 
-## A note on privacy
+## Privacy
 
-The app has no login. Anyone who has the app's address can see and edit your list,
-so keep the address to yourself.
+You log in with an email and password. The database only lets a logged-in user see
+and change their own entries, so anyone else who finds the app sees just the login screen.

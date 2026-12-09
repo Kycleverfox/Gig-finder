@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import Login from "./Login";
 import {
   supabase,
   isConfigured,
@@ -64,15 +66,31 @@ function formatDate(date: string) {
 }
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Status | "All">("All");
   const [editing, setEditing] = useState<Venue | "new" | null>(null);
 
+  // Find out if someone is logged in, and keep track when they log in or out.
   useEffect(() => {
-    if (!supabase) {
-      setLoading(false);
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setAuthChecked(true);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const userId = session?.user.id;
+
+  useEffect(() => {
+    if (!supabase || !userId) {
+      setVenues([]);
+      setLoading(true);
       return;
     }
     supabase
@@ -84,7 +102,7 @@ export default function Home() {
         else setVenues((data as Venue[]) ?? []);
         setLoading(false);
       });
-  }, []);
+  }, [userId]);
 
   const today = todayString();
 
@@ -173,13 +191,28 @@ export default function Home() {
     );
   }
 
+  if (!authChecked) {
+    return (
+      <main className="wrap">
+        <p className="muted center">Loading…</p>
+      </main>
+    );
+  }
+
+  if (!session) return <Login />;
+
   return (
     <main className="wrap">
       <header className="header">
         <h1 className="title">Gig Finder</h1>
-        <button className="btn primary" onClick={() => setEditing("new")}>
-          + Add
-        </button>
+        <div className="header-actions">
+          <button className="btn ghost" onClick={() => supabase?.auth.signOut()}>
+            Log out
+          </button>
+          <button className="btn primary" onClick={() => setEditing("new")}>
+            + Add
+          </button>
+        </div>
       </header>
 
       <nav className="filters" aria-label="Filter by status">

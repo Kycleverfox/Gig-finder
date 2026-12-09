@@ -1,8 +1,10 @@
 -- Gig Finder: database setup
--- Run this whole file once in Supabase: Dashboard -> SQL Editor -> New query -> Run.
+-- Run this whole file once (it is safe to run again) in Supabase: Dashboard -> SQL Editor -> New query -> Run.
 
 create table if not exists public.venues (
   id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid()
+                 references auth.users (id) on delete cascade,
   name           text not null,
   city           text not null default '',
   type           text not null default 'Club'
@@ -17,22 +19,37 @@ create table if not exists public.venues (
 
 create index if not exists venues_follow_up_date_idx on public.venues (follow_up_date);
 
--- Row Level Security: turned on, with rules that let the app read and write.
+-- Each row belongs to the logged-in user who created it.
+-- (This line only matters if you ran an older version of this file.)
+alter table public.venues
+  add column if not exists user_id uuid default auth.uid()
+  references auth.users (id) on delete cascade;
+
+create index if not exists venues_user_id_idx on public.venues (user_id);
+
+-- Row Level Security: only a logged-in user can see, add, edit or delete
+-- their own rows. Visitors who aren't logged in see nothing.
 alter table public.venues enable row level security;
 
--- The app has no login, so it talks to Supabase as the "anon" role.
--- These rules let it read, add, edit and delete rows.
--- NOTE: anyone who has your project URL and anon key can do the same.
--- Keep the app's address private, or add Supabase Auth later and
--- change "anon" to "authenticated" below.
+-- Remove the open, no-login rules from the earlier version of this file.
 drop policy if exists "Allow read"   on public.venues;
 drop policy if exists "Allow insert" on public.venues;
 drop policy if exists "Allow update" on public.venues;
 drop policy if exists "Allow delete" on public.venues;
+revoke all on public.venues from anon;
 
-create policy "Allow read"   on public.venues for select to anon using (true);
-create policy "Allow insert" on public.venues for insert to anon with check (true);
-create policy "Allow update" on public.venues for update to anon using (true) with check (true);
-create policy "Allow delete" on public.venues for delete to anon using (true);
+drop policy if exists "Own rows: read"   on public.venues;
+drop policy if exists "Own rows: insert" on public.venues;
+drop policy if exists "Own rows: update" on public.venues;
+drop policy if exists "Own rows: delete" on public.venues;
 
-grant select, insert, update, delete on public.venues to anon;
+create policy "Own rows: read" on public.venues
+  for select to authenticated using (user_id = auth.uid());
+create policy "Own rows: insert" on public.venues
+  for insert to authenticated with check (user_id = auth.uid());
+create policy "Own rows: update" on public.venues
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy "Own rows: delete" on public.venues
+  for delete to authenticated using (user_id = auth.uid());
+
+grant select, insert, update, delete on public.venues to authenticated;
