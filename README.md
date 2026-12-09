@@ -28,3 +28,13 @@ Built with Next.js and Supabase.
 
 You log in with an email and password. The database only lets a logged-in user see
 and change their own entries, so anyone else who finds the app sees just the login screen.
+
+## Finding venues
+
+Tap **Find**, type a city and choose Clubs, Music venues and/or Bars & pubs. The app
+searches OpenStreetMap, a free public map database, and lists what it finds with any
+contact details the map has. Tick the ones you want and tap **Add to list**: they're
+added as "To contact".
+
+Map data is added by volunteers, so emails are rare and some venues may be missing or
+out of date. Venue data © OpenStreetMap contributors.

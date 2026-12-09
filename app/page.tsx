@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import Login from "./Login";
+import FindSheet from "./FindSheet";
 import {
   supabase,
   isConfigured,
@@ -76,6 +77,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Status | "All">("All");
   const [editing, setEditing] = useState<Venue | "new" | null>(null);
+  const [finding, setFinding] = useState(false);
 
   // Find out if someone is logged in, and keep track when they log in or out.
   useEffect(() => {
@@ -210,8 +212,8 @@ export default function Home() {
       <header className="header">
         <h1 className="title">Gig Finder</h1>
         <div className="header-actions">
-          <button className="btn ghost" onClick={() => supabase?.auth.signOut()}>
-            Log out
+          <button className="btn" onClick={() => setFinding(true)}>
+            Find
           </button>
           <button className="btn primary" onClick={() => setEditing("new")}>
             + Add
@@ -246,9 +248,14 @@ export default function Home() {
       ) : venues.length === 0 ? (
         <div className="empty">
           <p>No venues yet.</p>
-          <button className="btn primary" onClick={() => setEditing("new")}>
-            Add your first venue
-          </button>
+          <div className="empty-actions">
+            <button className="btn" onClick={() => setFinding(true)}>
+              Find venues near you
+            </button>
+            <button className="btn primary" onClick={() => setEditing("new")}>
+              Add one yourself
+            </button>
+          </div>
         </div>
       ) : (
         <>
@@ -270,6 +277,23 @@ export default function Home() {
             )}
           </section>
         </>
+      )}
+
+      <footer className="footer">
+        <button className="btn ghost" onClick={() => supabase?.auth.signOut()}>
+          Log out
+        </button>
+      </footer>
+
+      {finding && (
+        <FindSheet
+          existing={venues}
+          onClose={() => setFinding(false)}
+          onAdded={(added) => {
+            setVenues((vs) => [...vs, ...added]);
+            setFinding(false);
+          }}
+        />
       )}
 
       {editing && (

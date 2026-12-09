@@ -240,3 +240,39 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 5px; font-size: 0
 .login .error { margin: 0; }
 .header-actions { display: flex; gap: 8px; align-items: center; }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 10px 8px; }
+
+/* Find venues */
+.find-form { display: flex; flex-direction: column; gap: 12px; }
+.find-cats { display: flex; flex-wrap: wrap; gap: 8px; }
+.find-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.find-head .link-btn { color: var(--accent); margin: 0; padding: 6px 0; }
+.find-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.find-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.sheet .find-item { flex-direction: row; color: var(--text); font-weight: 400; font-size: 15px; }
+.find-item.in-list { opacity: 0.5; cursor: default; }
+.sheet .find-item input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  margin: 2px 0 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.find-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.find-name { font-weight: 650; overflow-wrap: anywhere; }
+.find-meta { color: var(--muted); font-size: 13px; }
+.find-contacts { display: flex; flex-direction: column; font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
+.find-credit { font-size: 11px; color: var(--muted); margin: 0; }
+.find-actions { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); background: var(--card); padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); margin-bottom: calc(-16px - env(safe-area-inset-bottom)); }
+.footer { text-align: center; margin-top: 28px; }
+.empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
