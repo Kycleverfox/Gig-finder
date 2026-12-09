@@ -118,12 +118,37 @@ Would you keep me in mind for upcoming dates?` + SIGN_OFF,
   },
 ];
 
-// Swap {venue}, {city} and {type} for the venue's details.
+// Placeholder words you can put in {curly brackets} in a template.
+const PLACEHOLDERS: Record<string, (v: Pick<Venue, "name" | "city" | "type">) => string> = {
+  venue: (v) => v.name,
+  club: (v) => v.name,
+  festival: (v) => v.name,
+  name: (v) => v.name,
+  bar: (v) => v.name,
+  event: (v) => v.name,
+  city: (v) => v.city || "your city",
+  town: (v) => v.city || "your town",
+  type: (v) => v.type.toLowerCase(),
+};
+
+const PLACEHOLDER_RE = /\{\s*([a-z ]+?)\s*\}/gi;
+
+// Swap {venue}/{club}/{festival}, {city} and {type} for the venue's details.
+// Capitals and spaces inside the brackets don't matter.
 export function fillTemplate(text: string, venue: Pick<Venue, "name" | "city" | "type">) {
-  return text
-    .replace(/\{venue\}/gi, venue.name)
-    .replace(/\{city\}/gi, venue.city || "your city")
-    .replace(/\{type\}/gi, venue.type.toLowerCase());
+  return text.replace(PLACEHOLDER_RE, (whole, word: string) => {
+    const fill = PLACEHOLDERS[word.toLowerCase().replace(/\s+/g, "")];
+    return fill ? fill(venue) : whole;
+  });
+}
+
+// Bracketed words the app doesn't recognise, e.g. {clubnight}.
+export function unknownPlaceholders(text: string) {
+  const found = new Set<string>();
+  for (const m of text.matchAll(PLACEHOLDER_RE)) {
+    if (!PLACEHOLDERS[m[1].toLowerCase().replace(/\s+/g, "")]) found.add(m[0]);
+  }
+  return [...found];
 }
 
 export function mailtoFor(venue: Venue, t: Pick<Template, "subject" | "body">) {

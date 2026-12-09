@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase, fillTemplate, type Template } from "@/lib/supabase";
+import { supabase, fillTemplate, unknownPlaceholders, type Template } from "@/lib/supabase";
 
 const SAMPLE = { name: "Concorde 2", city: "Brighton", type: "Club" as const };
 
@@ -112,8 +112,8 @@ export default function TemplateSheet({
       <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={save}>
         <h2 className="sheet-title">Email templates</h2>
         <p className="find-place">
-          Use <code>{"{venue}"}</code>, <code>{"{city}"}</code> and <code>{"{type}"}</code>: they&apos;re
-          swapped for each venue&apos;s details.
+          Use <code>{"{club}"}</code> (or <code>{"{venue}"}</code>), <code>{"{city}"}</code> and{" "}
+          <code>{"{type}"}</code>: they&apos;re swapped for each venue&apos;s details.
         </p>
 
         <div className="find-cats" role="tablist">
@@ -153,6 +153,13 @@ export default function TemplateSheet({
                 required
               />
             </label>
+
+            {unknownPlaceholders(current.subject + " " + current.body).length > 0 && (
+              <p className="warn">
+                Not recognised: {unknownPlaceholders(current.subject + " " + current.body).join(", ")}. These
+                won&apos;t be filled in. Use {"{club}"}, {"{city}"} or {"{type}"}.
+              </p>
+            )}
 
             <div className="template-row">
               <button type="button" className="link-btn preview-toggle" onClick={() => setPreview((p) => !p)}>

@@ -326,3 +326,4 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 5px; font-size: 0
 .pick-badge { font-size: 11px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 2px 8px; }
 .pick-subject { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 button.pick-item { text-align: left; font: inherit; cursor: pointer; width: 100%; }
+.warn { font-size: 13px; color: var(--due); margin: 0; }

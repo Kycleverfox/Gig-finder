@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { composeLinks, suggestedTemplate, type Template, type Venue } from "@/lib/supabase";
+import { composeLinks, fillTemplate, suggestedTemplate, type Template, type Venue } from "@/lib/supabase";
 
 type Method = "app" | "gmail" | "outlook" | "copy";
 const METHOD_KEY = "gigfinder.sendMethod";
@@ -94,7 +94,7 @@ export default function PickTemplate({
                     {t.name}
                     {suggested?.id === t.id && <span className="pick-badge">Suggested</span>}
                   </span>
-                  <span className="pick-subject">{t.subject.replace(/\{venue\}/gi, venue.name)}</span>
+                  <span className="pick-subject">{fillTemplate(t.subject, venue)}</span>
                 </button>
               ))}
             </div>
