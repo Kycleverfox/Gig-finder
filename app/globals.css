@@ -1,16 +1,17 @@
 :root {
-  --bg: #111114;
-  --card: #1b1b20;
-  --line: #2c2c33;
-  --text: #f2f2f5;
-  --muted: #9a9aa6;
-  --accent: #8b7cff;
-  --due: #ffb547;
-  --danger: #ff5c6c;
-  --s-to-contact: #6b7280;
-  --s-contacted: #3b82f6;
-  --s-replied: #a855f7;
-  --s-booked: #22c55e;
+  --bg: #1f2023;
+  --card: #2a2b2f;
+  --line: #3a3b40;
+  --text: #ececee;
+  --muted: #a3a4ab;
+  --accent: #8fcfa8;
+  --accent-ink: #12261a;
+  --due: #f2c46d;
+  --danger: #ff6b7a;
+  --s-to-contact: #5a5d64;
+  --s-contacted: #3a6aa8;
+  --s-replied: #7457b0;
+  --s-booked: #2e7d55;
   --radius: 14px;
 }
 
@@ -52,7 +53,7 @@ button { cursor: pointer; }
   min-height: 44px;
   font-weight: 600;
 }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:disabled { opacity: 0.5; }
 .btn.danger { color: var(--danger); border-color: transparent; background: transparent; padding-left: 4px; }
 .btn.small { padding: 6px 12px; min-height: 36px; font-size: 14px; }
