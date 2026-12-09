@@ -161,6 +161,15 @@ export default function TemplateSheet({
               </p>
             )}
 
+            {current.body
+              .split("\n")
+              .some((line) => /instagram/i.test(line) && !/https?:\/\/|instagram\.com/i.test(line)) && (
+              <p className="warn">
+                Tip: write your Instagram as a full address, e.g. https://instagram.com/yourname, so it&apos;s a
+                tappable link in the email.
+              </p>
+            )}
+
             <div className="template-row">
               <button type="button" className="link-btn preview-toggle" onClick={() => setPreview((p) => !p)}>
                 {preview ? "Hide preview" : "Preview for an example venue"}

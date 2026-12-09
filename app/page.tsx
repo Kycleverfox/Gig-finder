@@ -55,12 +55,15 @@ function toUrl(link: string) {
   if (!v) return "";
   if (v.startsWith("@")) return `https://instagram.com/${v.slice(1)}`;
   if (/^https?:\/\//i.test(v)) return v;
+  // A bare name with no dot (e.g. "kymossman1") is an Instagram handle.
+  if (/^[a-z0-9_.]+$/i.test(v) && !v.includes(".")) return `https://instagram.com/${v}`;
   return `https://${v}`;
 }
 
 function linkLabel(link: string) {
   const v = link.trim();
   if (v.startsWith("@")) return v;
+  if (/^[a-z0-9_]+$/i.test(v)) return `@${v}`;
   return v.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
 }
 
