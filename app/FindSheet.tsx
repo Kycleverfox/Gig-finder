@@ -58,7 +58,24 @@ const OVERPASS_SERVERS = [
 const SERVICE_DOWN =
   "The free map service isn't answering properly right now. This happens now and then; try again in a few minutes.";
 
-async function runOverpass(query: string): Promise<OsmElement[]> {
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// The servers ask callers to wait and retry when they're busy, doubling the
+// wait each time. Three rounds: right away, after 3s, then after 6s.
+async function runOverpass(query: string, onRetry: (msg: string) => void): Promise<OsmElement[]> {
+  const delays = [0, 3000, 6000];
+  for (let round = 0; round < delays.length; round++) {
+    if (delays[round]) {
+      onRetry(`Map service is busy, trying again (${round + 1} of ${delays.length})…`);
+      await wait(delays[round]);
+    }
+    const elements = await tryServers(query);
+    if (elements) return elements;
+  }
+  throw new Error(SERVICE_DOWN);
+}
+
+async function tryServers(query: string): Promise<OsmElement[] | null> {
   for (const server of OVERPASS_SERVERS) {
     try {
       const res = await fetch(server, { method: "POST", body: new URLSearchParams({ data: query }) });
@@ -71,12 +88,13 @@ async function runOverpass(query: string): Promise<OsmElement[]> {
       // Network problem or not JSON: try the next server.
     }
   }
-  throw new Error(SERVICE_DOWN);
+  return null;
 }
 
 async function search(
   city: string,
-  categories: Category[]
+  categories: Category[],
+  onRetry: (msg: string) => void
 ): Promise<{ place: string; found: Found[] }> {
   let places: {
     osm_type: string;
@@ -112,7 +130,7 @@ async function search(
     .join("");
   const query = `[out:json][timeout:30];${useArea ? `area(id:${3600000000 + place.osm_id})->.a;` : ""}(${lines});out tags 300;`;
 
-  const elements = await runOverpass(query);
+  const elements = await runOverpass(query, onRetry);
 
   const seen = new Set<string>();
   const found: Found[] = [];
@@ -154,6 +172,7 @@ export default function FindSheet({
   const [placeLabel, setPlaceLabel] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -173,13 +192,15 @@ export default function FindSheet({
     setResults(null);
     setPicked(new Set());
     try {
-      const { place, found } = await search(city.trim(), chosen);
+      setProgress("");
+      const { place, found } = await search(city.trim(), chosen, setProgress);
       setPlaceLabel(place);
       setResults(found);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     }
     setBusy(false);
+    setProgress("");
   }
 
   function toggle(key: string) {
@@ -253,6 +274,8 @@ export default function FindSheet({
             {busy && !results ? "Searching… (can take 30 seconds)" : "Search"}
           </button>
         </form>
+
+        {busy && progress && <p className="find-place">{progress}</p>}
 
         {error && (
           <div className="error" role="alert">
