@@ -54,6 +54,7 @@ export type Venue = {
   city: string;
   type: VenueType;
   link: string;
+  email: string;
   status: Status;
   notes: string;
   follow_up_date: string | null;

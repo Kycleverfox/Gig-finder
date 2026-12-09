@@ -19,6 +19,7 @@ type Draft = {
   city: string;
   type: VenueType;
   link: string;
+  email: string;
   status: Status;
   notes: string;
   follow_up_date: string;
@@ -29,6 +30,7 @@ const emptyDraft: Draft = {
   city: "",
   type: "Club",
   link: "",
+  email: "",
   status: "To contact",
   notes: "",
   follow_up_date: "",
@@ -142,6 +144,7 @@ export default function Home() {
       city: draft.city.trim(),
       type: draft.type,
       link: draft.link.trim(),
+      email: draft.email.trim(),
       status: draft.status,
       notes: draft.notes,
       follow_up_date: draft.follow_up_date || null,
@@ -310,6 +313,11 @@ function Card({
               {linkLabel(venue.link)} ↗
             </a>
           )}
+          {venue.email && (
+            <a className="link" href={`mailto:${venue.email}`}>
+              ✉ {venue.email}
+            </a>
+          )}
         </div>
         <button className="btn small" onClick={() => onEdit(venue)}>
           Edit
@@ -362,6 +370,7 @@ function EditSheet({
           city: venue.city,
           type: venue.type,
           link: venue.link,
+          email: venue.email ?? "",
           status: venue.status,
           notes: venue.notes,
           follow_up_date: venue.follow_up_date ?? "",
@@ -425,6 +434,19 @@ function EditSheet({
             onChange={(e) => set("link", e.target.value)}
             placeholder="https://… or @handle"
             inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+          />
+        </label>
+
+        <label>
+          Email
+          <input
+            type="email"
+            value={draft.email}
+            onChange={(e) => set("email", e.target.value)}
+            placeholder="bookings@venue.com"
+            inputMode="email"
             autoCapitalize="off"
             autoCorrect="off"
           />

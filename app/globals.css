@@ -108,7 +108,8 @@ button { cursor: pointer; }
 .meta { margin: 0; color: var(--muted); font-size: 14px; }
 .type { color: var(--text); opacity: 0.85; }
 .link {
-  display: inline-block;
+  display: block;
+  width: fit-content;
   margin-top: 6px;
   color: var(--accent);
   font-size: 14px;

@@ -10,12 +10,16 @@ create table if not exists public.venues (
   type           text not null default 'Club'
                  check (type in ('Club', 'Bar', 'Festival', 'Event', 'Other')),
   link           text not null default '',
+  email          text not null default '',
   status         text not null default 'To contact'
                  check (status in ('To contact', 'Contacted', 'Replied', 'Booked')),
   notes          text not null default '',
   follow_up_date date,
   created_at     timestamptz not null default now()
 );
+
+-- Added later: contact email. (Only matters if you ran an older version of this file.)
+alter table public.venues add column if not exists email text not null default '';
 
 create index if not exists venues_follow_up_date_idx on public.venues (follow_up_date);
 
