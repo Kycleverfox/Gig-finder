@@ -276,3 +276,4 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 5px; font-size: 0
 .find-actions { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom)); background: var(--card); padding: 10px 0 calc(6px + env(safe-area-inset-bottom)); margin-bottom: calc(-16px - env(safe-area-inset-bottom)); }
 .footer { text-align: center; margin-top: 28px; }
 .empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.find-place { font-size: 13px; color: var(--muted); margin: 0; }

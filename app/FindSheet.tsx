@@ -48,43 +48,75 @@ function firstOf(tags: Record<string, string>, keys: string[]) {
   return "";
 }
 
-async function search(city: string, categories: Category[]): Promise<Found[]> {
-  const geo = await fetch(
-    `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(city)}`,
-    { headers: { Accept: "application/json" } }
-  );
-  if (!geo.ok) throw new Error("The map search is busy. Try again in a minute.");
-  const places: {
+// The free venue database (Overpass) runs on a few volunteer servers.
+// If one is down or busy, try the next.
+const OVERPASS_SERVERS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+];
+
+const SERVICE_DOWN =
+  "The free map service isn't answering properly right now. This happens now and then; try again in a few minutes.";
+
+async function runOverpass(query: string): Promise<OsmElement[]> {
+  for (const server of OVERPASS_SERVERS) {
+    try {
+      const res = await fetch(server, { method: "POST", body: new URLSearchParams({ data: query }) });
+      if (!res.ok) continue;
+      // Overpass sometimes replies "OK" with an error page or an error note
+      // instead of results, so check there really is a list of places.
+      const data = JSON.parse(await res.text());
+      if (Array.isArray(data?.elements)) return data.elements;
+    } catch {
+      // Network problem or not JSON: try the next server.
+    }
+  }
+  throw new Error(SERVICE_DOWN);
+}
+
+async function search(
+  city: string,
+  categories: Category[]
+): Promise<{ place: string; found: Found[] }> {
+  let places: {
     osm_type: string;
     osm_id: number;
     name: string;
+    display_name: string;
     boundingbox: [string, string, string, string];
-  }[] = await geo.json();
-  if (places.length === 0) throw new Error(`Couldn't find a place called "${city}". Check the spelling.`);
+  }[];
+  try {
+    const geo = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(city)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (!geo.ok) throw new Error();
+    places = await geo.json();
+  } catch {
+    throw new Error(SERVICE_DOWN);
+  }
+  if (!Array.isArray(places) || places.length === 0)
+    throw new Error(`Couldn't find a place called "${city}". Check the spelling, or add the country, e.g. "Brighton, UK".`);
 
-  // Prefer a proper city boundary; otherwise use the place's bounding box.
-  const area = places.find((p) => p.osm_type === "relation");
-  const place = area ?? places[0];
+  // Use the best match. If it has a proper boundary, search inside it;
+  // otherwise search the box around it.
+  const place = places[0];
   const placeName = place.name || city;
   const [s, n, w, e] = place.boundingbox;
-  const filter = area ? `(area.a)` : `(${s},${w},${n},${e})`;
+  const useArea = place.osm_type === "relation";
+  const filter = useArea ? `(area.a)` : `(${s},${w},${n},${e})`;
 
   const lines = categories
     .flatMap((c) => c.tags)
     .map(([k, v]) => `nwr["${k}"="${v}"]["name"]${filter};`)
     .join("");
-  const query = `[out:json][timeout:30];${area ? `area(id:${3600000000 + area.osm_id})->.a;` : ""}(${lines});out tags 300;`;
+  const query = `[out:json][timeout:30];${useArea ? `area(id:${3600000000 + place.osm_id})->.a;` : ""}(${lines});out tags 300;`;
 
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    body: new URLSearchParams({ data: query }),
-  });
-  if (!res.ok) throw new Error("The map search is busy. Try again in a minute.");
-  const data: { elements: OsmElement[] } = await res.json();
+  const elements = await runOverpass(query);
 
   const seen = new Set<string>();
   const found: Found[] = [];
-  for (const el of data.elements) {
+  for (const el of elements) {
     const tags = el.tags ?? {};
     const name = tags.name?.trim();
     if (!name || seen.has(name.toLowerCase())) continue;
@@ -103,7 +135,8 @@ async function search(city: string, categories: Category[]): Promise<Found[]> {
 
   // Venues with contact details first, then A–Z.
   const score = (f: Found) => (f.email ? 2 : 0) + (f.website || f.instagram ? 1 : 0);
-  return found.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+  found.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
+  return { place: place.display_name || placeName, found };
 }
 
 export default function FindSheet({
@@ -118,6 +151,7 @@ export default function FindSheet({
   const [city, setCity] = useState("");
   const [cats, setCats] = useState(CATEGORIES);
   const [results, setResults] = useState<Found[] | null>(null);
+  const [placeLabel, setPlaceLabel] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +173,9 @@ export default function FindSheet({
     setResults(null);
     setPicked(new Set());
     try {
-      setResults(await search(city.trim(), chosen));
+      const { place, found } = await search(city.trim(), chosen);
+      setPlaceLabel(place);
+      setResults(found);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     }
@@ -222,6 +258,12 @@ export default function FindSheet({
           <div className="error" role="alert">
             {error}
           </div>
+        )}
+
+        {results && placeLabel && (
+          <p className="find-place">
+            Searched: {placeLabel}. Wrong place? Add the country, e.g. &ldquo;Brighton, UK&rdquo;.
+          </p>
         )}
 
         {results && results.length === 0 && (
