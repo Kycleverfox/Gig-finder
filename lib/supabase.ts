@@ -1,15 +1,44 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+// Tidy up values pasted into a host's settings: drop spaces, quote marks,
+// and an accidental "NAME=" in front of the value.
+function clean(value: string | undefined) {
+  if (!value) return "";
+  let v = value.trim();
+  const eq = v.indexOf("=");
+  if (/^[A-Z_]+=/.test(v) && eq > -1) v = v.slice(eq + 1).trim();
+  return v.replace(/^["']|["']$/g, "").trim();
+}
+
+function validUrl(value: string) {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+const url = clean(process.env.NEXT_PUBLIC_SUPABASE_URL);
 // Supabase calls this the "anon" key on older projects and the
 // "publishable" key on newer ones. Either name works.
-const anonKey =
+const anonKey = clean(
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+);
 
-export const isConfigured = Boolean(url && anonKey);
+// Explains what is missing or wrong, so the app can show it on screen.
+export const configProblem: string | null = !url
+  ? "NEXT_PUBLIC_SUPABASE_URL is missing."
+  : !validUrl(url)
+    ? "NEXT_PUBLIC_SUPABASE_URL doesn't look like a web address. It should start with https:// and end with .supabase.co"
+    : !anonKey
+      ? "The Supabase key is missing. Add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY)."
+      : null;
 
-export const supabase = isConfigured ? createClient(url!, anonKey!) : null;
+export const isConfigured = configProblem === null;
+
+export const supabase = isConfigured ? createClient(url, anonKey) : null;
 
 export const TYPES = ["Club", "Bar", "Festival", "Event", "Other"] as const;
 export const STATUSES = ["To contact", "Contacted", "Replied", "Booked"] as const;

@@ -6,6 +6,7 @@ import Login from "./Login";
 import {
   supabase,
   isConfigured,
+  configProblem,
   STATUSES,
   TYPES,
   type Status,
@@ -181,11 +182,10 @@ export default function Home() {
           <p>
             <strong>Supabase isn&apos;t connected yet.</strong>
           </p>
+          <p>{configProblem}</p>
           <p>
-            Set <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> (or{" "}
-            <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>){" "}
-            in <code>.env.local</code> (or your host&apos;s environment settings), then restart the
-            app.
+            Fix it in your host&apos;s environment settings (or <code>.env.local</code>), then
+            redeploy or restart the app.
           </p>
         </div>
       </main>
