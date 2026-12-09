@@ -38,3 +38,11 @@ added as "To contact".
 
 Map data is added by volunteers, so emails are rare and some venues may be missing or
 out of date. Venue data © OpenStreetMap contributors.
+
+## Emailing venues
+
+Tap **Email template** at the bottom of the page and write your pitch once. Use
+`{venue}`, `{city}` and `{type}` and they're filled in for each venue. Then tap
+**Email** on any venue with an email address: your own email app opens with the
+message ready to check and send. Afterwards the app offers to mark the venue
+"Contacted" and set a follow-up date.

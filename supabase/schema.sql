@@ -57,3 +57,29 @@ create policy "Own rows: delete" on public.venues
   for delete to authenticated using (user_id = auth.uid());
 
 grant select, insert, update, delete on public.venues to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Settings: your email template (one row per user).
+create table if not exists public.settings (
+  user_id        uuid primary key default auth.uid()
+                 references auth.users (id) on delete cascade,
+  email_subject  text not null default '',
+  email_body     text not null default '',
+  follow_up_days integer not null default 7 check (follow_up_days between 1 and 90),
+  updated_at     timestamptz not null default now()
+);
+
+alter table public.settings enable row level security;
+
+drop policy if exists "Own settings: read"   on public.settings;
+drop policy if exists "Own settings: insert" on public.settings;
+drop policy if exists "Own settings: update" on public.settings;
+
+create policy "Own settings: read" on public.settings
+  for select to authenticated using (user_id = auth.uid());
+create policy "Own settings: insert" on public.settings
+  for insert to authenticated with check (user_id = auth.uid());
+create policy "Own settings: update" on public.settings
+  for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+grant select, insert, update on public.settings to authenticated;

@@ -278,3 +278,32 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 5px; font-size: 0
 .footer { text-align: center; margin-top: 28px; }
 .empty-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .find-place { font-size: 13px; color: var(--muted); margin: 0; }
+
+/* Email */
+.card-buttons { display: flex; flex-direction: column; gap: 6px; }
+.btn.email-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.link-as-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+.preview-toggle { color: var(--accent); align-self: flex-start; margin: 0; padding: 4px 0; }
+.preview { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font-size: 14px; }
+.preview-subject { font-weight: 650; margin: 0 0 8px; }
+.preview-body { white-space: pre-wrap; margin: 0; color: #d6d6dd; }
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: calc(100% - 28px);
+  max-width: 560px;
+  background: #34363b;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.toast p { margin: 0; font-size: 15px; }
+.toast-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.footer { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }

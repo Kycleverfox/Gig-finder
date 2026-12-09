@@ -10,10 +10,13 @@ import {
   configProblem,
   STATUSES,
   TYPES,
+  mailtoFor,
+  type EmailTemplate,
   type Status,
   type Venue,
   type VenueType,
 } from "@/lib/supabase";
+import TemplateSheet from "./TemplateSheet";
 
 type Draft = {
   name: string;
@@ -60,6 +63,14 @@ function linkLabel(link: string) {
   return v.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
 }
 
+function addDays(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
 function formatDate(date: string) {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(undefined, {
@@ -78,6 +89,12 @@ export default function Home() {
   const [filter, setFilter] = useState<Status | "All">("All");
   const [editing, setEditing] = useState<Venue | "new" | null>(null);
   const [finding, setFinding] = useState(false);
+  const [template, setTemplate] = useState<EmailTemplate | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState(false);
+  // Venue waiting to be emailed once a template exists.
+  const [pendingEmail, setPendingEmail] = useState<Venue | null>(null);
+  // Venue just emailed: offer to mark it as contacted.
+  const [emailed, setEmailed] = useState<Venue | null>(null);
 
   // Find out if someone is logged in, and keep track when they log in or out.
   useEffect(() => {
@@ -107,7 +124,36 @@ export default function Home() {
         else setVenues((data as Venue[]) ?? []);
         setLoading(false);
       });
+    supabase
+      .from("settings")
+      .select("email_subject, email_body, follow_up_days")
+      .maybeSingle()
+      .then(({ data }) => setTemplate((data as EmailTemplate) ?? null));
   }, [userId]);
+
+  function onEmailClick(venue: Venue, e: React.MouseEvent) {
+    if (!template) {
+      // No template yet: write one first, then the email opens.
+      e.preventDefault();
+      setPendingEmail(venue);
+      setEditingTemplate(true);
+      return;
+    }
+    setEmailed(venue);
+  }
+
+  async function markContacted(venue: Venue) {
+    if (!supabase) return;
+    const days = template?.follow_up_days ?? 7;
+    const update = {
+      status: venue.status === "To contact" ? ("Contacted" as Status) : venue.status,
+      follow_up_date: addDays(days),
+    };
+    setEmailed(null);
+    const { error } = await supabase.from("venues").update(update).eq("id", venue.id);
+    if (error) return setError(error.message);
+    setVenues((vs) => vs.map((v) => (v.id === venue.id ? { ...v, ...update } : v)));
+  }
 
   const today = todayString();
 
@@ -263,14 +309,30 @@ export default function Home() {
             <section>
               <h2 className="section-title due-title">Follow up now ({due.length})</h2>
               {due.map((v) => (
-                <Card key={v.id} venue={v} today={today} onStatus={changeStatus} onEdit={setEditing} />
+                <Card
+                  key={v.id}
+                  venue={v}
+                  today={today}
+                  emailHref={template && v.email ? mailtoFor(v, template) : undefined}
+                  onEmail={onEmailClick}
+                  onStatus={changeStatus}
+                  onEdit={setEditing}
+                />
               ))}
             </section>
           )}
           <section>
             {due.length > 0 && rest.length > 0 && <h2 className="section-title">Everything else</h2>}
             {rest.map((v) => (
-              <Card key={v.id} venue={v} today={today} onStatus={changeStatus} onEdit={setEditing} />
+              <Card
+                  key={v.id}
+                  venue={v}
+                  today={today}
+                  emailHref={template && v.email ? mailtoFor(v, template) : undefined}
+                  onEmail={onEmailClick}
+                  onStatus={changeStatus}
+                  onEdit={setEditing}
+                />
             ))}
             {due.length === 0 && rest.length === 0 && (
               <p className="muted center">Nothing with status “{filter}”.</p>
@@ -280,10 +342,50 @@ export default function Home() {
       )}
 
       <footer className="footer">
+        <button className="btn ghost" onClick={() => setEditingTemplate(true)}>
+          Email template
+        </button>
         <button className="btn ghost" onClick={() => supabase?.auth.signOut()}>
           Log out
         </button>
       </footer>
+
+      {editingTemplate && userId && (
+        <TemplateSheet
+          userId={userId}
+          template={template}
+          onClose={() => {
+            setEditingTemplate(false);
+            setPendingEmail(null);
+          }}
+          onSaved={(t) => {
+            setTemplate(t);
+            setEditingTemplate(false);
+            if (pendingEmail && pendingEmail.email) {
+              window.location.href = mailtoFor(pendingEmail, t);
+              setEmailed(pendingEmail);
+            }
+            setPendingEmail(null);
+          }}
+        />
+      )}
+
+      {emailed && (
+        <div className="toast" role="status">
+          <p>
+            Sent your email to <strong>{emailed.name}</strong>?
+          </p>
+          <div className="toast-actions">
+            <button className="btn" onClick={() => setEmailed(null)}>
+              Not yet
+            </button>
+            <button className="btn primary" onClick={() => markContacted(emailed)}>
+              {emailed.status === "To contact" ? "Mark contacted" : "Set follow-up"} · {template?.follow_up_days ?? 7}{" "}
+              days
+            </button>
+          </div>
+        </div>
+      )}
 
       {finding && (
         <FindSheet
@@ -311,14 +413,19 @@ export default function Home() {
 function Card({
   venue,
   today,
+  emailHref,
+  onEmail,
   onStatus,
   onEdit,
 }: {
   venue: Venue;
   today: string;
+  emailHref?: string;
+  onEmail: (v: Venue, e: React.MouseEvent) => void;
   onStatus: (v: Venue, s: Status) => void;
   onEdit: (v: Venue) => void;
 }) {
+  const mailHref = emailHref ?? `mailto:${venue.email}`;
   const overdue = venue.follow_up_date && venue.follow_up_date < today;
   const dueToday = venue.follow_up_date === today;
   const url = toUrl(venue.link);
@@ -338,14 +445,21 @@ function Card({
             </a>
           )}
           {venue.email && (
-            <a className="link" href={`mailto:${venue.email}`}>
+            <a className="link" href={mailHref} onClick={(e) => onEmail(venue, e)}>
               ✉ {venue.email}
             </a>
           )}
         </div>
-        <button className="btn small" onClick={() => onEdit(venue)}>
-          Edit
-        </button>
+        <div className="card-buttons">
+          <button className="btn small" onClick={() => onEdit(venue)}>
+            Edit
+          </button>
+          {venue.email && (
+            <a className="btn small email-btn" href={mailHref} onClick={(e) => onEmail(venue, e)}>
+              Email
+            </a>
+          )}
+        </div>
       </div>
 
       <div className="status-row" role="group" aria-label="Status">

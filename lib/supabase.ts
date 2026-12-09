@@ -60,3 +60,40 @@ export type Venue = {
   follow_up_date: string | null;
   created_at: string;
 };
+
+export type EmailTemplate = {
+  email_subject: string;
+  email_body: string;
+  follow_up_days: number;
+};
+
+export const DEFAULT_TEMPLATE: EmailTemplate = {
+  email_subject: "DJ booking enquiry – {venue}",
+  email_body: `Hi {venue} team,
+
+I'm a DJ based in [your city] playing [your genres]. I'd love to play at {venue} and wanted to introduce myself.
+
+You can hear my latest mix here: [link]
+Instagram: [@yourhandle]
+
+Would you be open to having me on a future night? Happy to send more info.
+
+Thanks,
+[Your name]
+[Phone number]`,
+  follow_up_days: 7,
+};
+
+// Swap {venue}, {city} and {type} for the venue's details.
+export function fillTemplate(text: string, venue: Pick<Venue, "name" | "city" | "type">) {
+  return text
+    .replace(/\{venue\}/gi, venue.name)
+    .replace(/\{city\}/gi, venue.city || "your city")
+    .replace(/\{type\}/gi, venue.type.toLowerCase());
+}
+
+export function mailtoFor(venue: Venue, t: EmailTemplate) {
+  const subject = encodeURIComponent(fillTemplate(t.email_subject, venue));
+  const body = encodeURIComponent(fillTemplate(t.email_body, venue));
+  return `mailto:${encodeURIComponent(venue.email)}?subject=${subject}&body=${body}`;
+}
