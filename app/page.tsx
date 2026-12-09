@@ -182,7 +182,8 @@ export default function Home() {
             <strong>Supabase isn&apos;t connected yet.</strong>
           </p>
           <p>
-            Set <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
+            Set <code>NEXT_PUBLIC_SUPABASE_URL</code> and <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> (or{" "}
+            <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code>){" "}
             in <code>.env.local</code> (or your host&apos;s environment settings), then restart the
             app.
           </p>
