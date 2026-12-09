@@ -137,3 +137,21 @@ export function suggestedTemplate(templates: Template[], venue: Venue) {
   const want = venue.type === "Festival" ? /festival/i : null;
   return want ? templates.find((t) => want.test(t.name)) ?? null : null;
 }
+
+// Ways to open a filled-in email: the device's email app, or webmail in the browser.
+export function composeLinks(venue: Venue, t: Pick<Template, "subject" | "body">) {
+  const to = venue.email;
+  const subject = fillTemplate(t.subject, venue);
+  const body = fillTemplate(t.body, venue);
+  const q = (params: Record<string, string>) =>
+    Object.entries(params)
+      .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+      .join("&");
+  return {
+    subject,
+    body,
+    mailto: mailtoFor(venue, t),
+    gmail: `https://mail.google.com/mail/?${q({ view: "cm", fs: "1", to, su: subject, body })}`,
+    outlook: `https://outlook.office.com/mail/deeplink/compose?${q({ to, subject, body })}`,
+  };
+}

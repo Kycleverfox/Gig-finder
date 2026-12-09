@@ -10,7 +10,6 @@ import {
   configProblem,
   STATUSES,
   TYPES,
-  mailtoFor,
   STARTER_TEMPLATES,
   type Template,
   type Status,
@@ -182,9 +181,6 @@ export default function Home() {
       // No templates yet: write one first, then choose.
       setPendingEmail(venue);
       setEditingTemplate(true);
-    } else if (templates.length === 1) {
-      window.location.href = mailtoFor(venue, templates[0]);
-      setEmailed(venue);
     } else {
       setPicking(venue);
     }
